@@ -26,8 +26,23 @@ selection, buffer and ordinary Evil yank bindings unchanged."
 (defvar dotfiles-clipboard--installed nil)
 (defvar dotfiles-clipboard--previous-binding nil)
 
+(defun dotfiles-clipboard-copy-mouse-selection-a (&rest _)
+  "Copy a completed mouse selection without changing the kill ring.
+Evil finalizes drags synchronously; ordinary Emacs finalizes them in
+`mouse-set-region'. Plain clicks and keyboard selections copy nothing."
+  (unless (minibufferp)
+    (condition-case nil
+        (cond
+         ((evil-visual-state-p)
+          (dotfiles/copy-visual-to-clipboard))
+         ((and (use-region-p) (< (region-beginning) (region-end)))
+          (simpleclip-set-contents
+           (buffer-substring-no-properties (region-beginning) (region-end)))
+          (message "Copied mouse selection to macOS clipboard")))
+      (error (message "Mouse selection could not be copied; use SPC y to retry")))))
+
 (defun dotfiles-clipboard-install ()
-  "Install the copy binding, refusing to replace an unrelated leader key."
+  "Install visual and mouse copying, refusing an unrelated leader binding."
   (unless (boundp 'doom-leader-map)
     (error "Doom's leader map is unavailable"))
   (let ((current (lookup-key doom-leader-map (kbd "y"))))
@@ -37,13 +52,18 @@ selection, buffer and ordinary Evil yank bindings unchanged."
       (setq dotfiles-clipboard--previous-binding current))
     (map! :leader :desc "Copy visual selection to macOS clipboard"
           "y" #'dotfiles/copy-visual-to-clipboard)
+    (dolist (command '(evil-mouse-drag-region mouse-set-region))
+      (unless (advice-member-p #'dotfiles-clipboard-copy-mouse-selection-a command)
+        (advice-add command :after #'dotfiles-clipboard-copy-mouse-selection-a)))
     (setq dotfiles-clipboard--installed t)))
 
 (defun dotfiles-clipboard-uninstall ()
-  "Remove only our binding; never replace a subsequent user binding."
+  "Remove our copying; never replace a subsequent user binding."
   (interactive)
   (when (eq (lookup-key doom-leader-map (kbd "y")) #'dotfiles/copy-visual-to-clipboard)
     (define-key doom-leader-map (kbd "y") dotfiles-clipboard--previous-binding))
+  (dolist (command '(evil-mouse-drag-region mouse-set-region))
+    (advice-remove command #'dotfiles-clipboard-copy-mouse-selection-a))
   (setq dotfiles-clipboard--installed nil))
 
 (use-package! simpleclip

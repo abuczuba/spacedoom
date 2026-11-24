@@ -27,6 +27,14 @@ This uses simpleclip's macOS transport and Evil's expanded selection (including
 the final character, complete lines or a rectangle). It preserves the selection,
 buffer, kill ring and ordinary `y` binding. Outside visual mode it gives a hint.
 
+Terminal mouse support is enabled by `(xterm-mouse-mode 1)` in normal Doom
+configuration. Completing a mouse selection also copies it through simpleclip;
+plain clicks and keyboard-only selection do not. Evil drags and ordinary Emacs
+drags use their respective completed-selection commands, without enabling
+clipboard integration for normal yanks or changing the kill ring. `SPC y` stays
+available for keyboard selections. Hold Shift while dragging for Ghostty's own
+terminal selection and native Cmd+C instead.
+
 Ghostty's effective Cmd+C is `copy_to_clipboard:mixed`: it consumes the key before
 tmux/Emacs. Its documented [keybinding actions](https://ghostty.org/docs/config/keybind)
 do not select actions by the application in a tmux pane. `performable:` only

@@ -21,6 +21,9 @@
 (after! evil-escape
   (setq evil-escape-key-sequence "kj"))
 
+;; Receive mouse clicks, selections and scrolling in terminal clients.
+(xterm-mouse-mode 1)
+
 ;; focus new frames
 (add-hook 'after-make-frame-functions
           (lambda (frame)

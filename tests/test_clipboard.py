@@ -102,3 +102,79 @@ class ClipboardTests(unittest.TestCase):
         # the multi-frame helper does. The process-filter buffer is not a TTY.
         self.cases(h, terminal, lambda expr: h.data("(with-selected-window (frame-selected-window) " + expr + ")"))
         h.request("(kill-emacs)", check=False)  # only our own standalone process
+
+    def mouse_cases(self, harness, terminal, evaluate):
+        self.stub_clipboard(harness)
+        self.assertTrue(evaluate('(bound-and-true-p xterm-mouse-mode)'))
+        evaluate('''(progn
+          (switch-to-buffer (get-buffer-create "*mouse-copy-fixture*"))
+          (fundamental-mode) (erase-buffer) (insert "alpha beta\\nsecond line\\n")
+          (display-line-numbers-mode -1) (set-window-margins nil 0 0)
+          (goto-char 1) (evil-normal-state)
+          (setq-local double-click-time nil)
+          (setq kill-ring '("kept") kill-ring-yank-pointer kill-ring)
+          (redisplay t) t)''')
+
+        def position(point):
+            # Query actual screen cells: no dependence on margins/header lines.
+            return evaluate('''(let ((xy (posn-x-y (posn-at-point ''' + str(point) + '''))))
+              (list (1+ (car xy)) (1+ (cdr xy))))''')
+
+        def mouse(button, xy, release=False):
+            x, y = xy
+            os.write(terminal[1], f'\x1b[<{button};{x};{y}{"m" if release else "M"}'.encode())
+            time.sleep(.1)
+
+        def drag(start, end, expected, state='normal'):
+            evaluate('(progn (evil-normal-state) (setq dotfiles-test-copied nil) t)')
+            if state != 'normal':
+                evaluate('(progn (evil-' + state + '-state) t)')
+            start_xy, end_xy = position(start), position(end)
+            mouse(0, start_xy)
+            mouse(32, end_xy)
+            mouse(0, end_xy, release=True)
+            deadline = time.monotonic() + (5 if expected is not None else .4)
+            while evaluate('dotfiles-test-copied') is None and time.monotonic() < deadline:
+                time.sleep(.05)
+            self.assertEqual(evaluate('dotfiles-test-copied'), expected)
+            self.assertEqual(evaluate('kill-ring'), ['kept'])
+            self.assertEqual(evaluate('(buffer-string)'), 'alpha beta\nsecond line\n')
+
+        # Real terminal mouse packets, not direct calls to our advice.
+        drag(1, 5, 'alpha')
+        drag(5, 1, 'alpha')
+        drag(1, 6, 'alpha', state='insert')
+        drag(1, 6, 'alpha', state='emacs')  # native Emacs's exclusive region
+
+        # A click and a keyboard-only visual selection must leave the clipboard alone.
+        evaluate("(progn (evil-visual-select 1 6 'inclusive) (setq dotfiles-test-copied \"sentinel\") t)")
+        xy = position(8)
+        mouse(0, xy)
+        mouse(0, xy, release=True)
+        self.assertEqual(evaluate('dotfiles-test-copied'), 'sentinel')
+        evaluate("(progn (evil-visual-select 1 6 'inclusive) t)")
+        self.assertEqual(evaluate('dotfiles-test-copied'), 'sentinel')
+
+        # Removal really restores the previous behavior; repeated installation is safe.
+        harness.request('(progn (dotfiles-clipboard-uninstall) t)')
+        drag(1, 5, None)
+        harness.request('(progn (dotfiles-clipboard-install) (dotfiles-clipboard-install) t)')
+        drag(1, 5, 'alpha')
+
+    def test_mouse_selection_in_terminal_client(self):
+        h = DoomHarness(personal_config=True)
+        self.addCleanup(h.close)
+        h.start()
+        roots = [h.root / 'mouse-a', h.root / 'mouse-b']
+        for root in roots:
+            root.mkdir()
+            h.connect(root)
+        other = h.frame(roots[1], '(list (+workspace-current-name) (buffer-name))')
+        self.mouse_cases(h, h.frame_clients[str(roots[0])], lambda expr: h.frame(roots[0], expr))
+        self.assertEqual(h.frame(roots[1], '(list (+workspace-current-name) (buffer-name))'), other)
+
+    def test_mouse_selection_in_standalone_terminal(self):
+        h = DoomHarness(personal_config=True)
+        self.addCleanup(h.close)
+        terminal = h.start_standalone(h.root)
+        self.mouse_cases(h, terminal, lambda expr: h.data('(with-selected-window (frame-selected-window) ' + expr + ')'))

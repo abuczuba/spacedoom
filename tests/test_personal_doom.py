@@ -11,12 +11,14 @@ class PersonalDoomTests(unittest.TestCase):
     def verify(self, h):
         data = h.data("""(list :theme doom-theme
           :clipboard (symbol-name (lookup-key doom-leader-map (kbd "y")))
+          :mouse (bound-and-true-p xterm-mouse-mode)
           :org-root org-directory :theme-org spacemacs-theme-org-highlight
           :agenda (mapcar #'expand-file-name org-agenda-files)
           :faces (fboundp 'dotfiles-dashboard-background-h)
           :identity user-mail-address)""")
         self.assertEqual(data['theme'], 'spacemacs-dark')
         self.assertEqual(data['clipboard'], 'dotfiles/copy-visual-to-clipboard')
+        self.assertTrue(data['mouse'])
         self.assertTrue(data['faces'])
         self.assertFalse(data['theme-org'])
         self.assertTrue(all(path.startswith(str(h.home) + '/') for path in (data['agenda'] or [])))
