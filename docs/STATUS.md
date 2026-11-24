@@ -1,5 +1,42 @@
 # Workstation status — 2026-11-23
 
+Terminal mouse support and mouse-selection copying are active in release
+**20261124T002731.873867Z-123c8f1e**, from SSH-signed commit **9a1c633**.
+Normal Doom startup explicitly enables `xterm-mouse-mode`; completing an Evil
+or ordinary Emacs mouse selection copies through simpleclip. Plain clicks,
+keyboard-only selections and ordinary yanks leave the clipboard alone. `SPC y`,
+the kill ring, simpleclip cut/paste and Ghostty's native Cmd+C are preserved.
+
+Seven focused disposable-Doom tests passed, using real terminal mouse packets
+in standalone and daemon clients, with only the clipboard transport replaced by
+a recorder. They cover both drag directions, normal/insert/Emacs state, clicks,
+keyboard selection, removal/reinstallation, existing visual-copy cases and normal
+startup. No user clipboard contents were read or changed by tests.
+
+Only `doom/config.el` and `doom/clipboard.el` differ semantically; the full
+51-payload receipt, dependencies/parsers, all 49 links and source export verify.
+The live refresh loaded only the clipboard module. Daemon PID 1283, all seven
+frames/views, existing clipboard transport settings, four protected agent process
+generations, 15 panes/layouts, clients, bindings and UUID pins were preserved.
+Mouse mode was already on before deployment. No daemon restart, full config
+reload, tmux reload, terminal change or Collie operation occurred.
+
+Physical Ghostty/tmux mouse drag followed by paste in a macOS app is **pending**.
+Activation journal: `20261124T002819.051019Z-5e0f8296.json`. No rollback was needed.
+Rollback retains **20261123T231833.268509Z-8b080c69**:
+
+```sh
+python3.12 scripts/deploy.py rollback --expect-current 20261124T002731.873867Z-123c8f1e --approve
+emacsclient -s ~/.local/state/cdev-emacs/server -a /usr/bin/false --eval '(progn (dolist (command (quote (evil-mouse-drag-region mouse-set-region))) (advice-remove command (quote dotfiles-clipboard-copy-mouse-selection-a))) (load "~/.config/doom/clipboard.el" nil t) t)'
+```
+
+The refresh reversal removes only the two added advice registrations and loads
+the retained clipboard module; it leaves the already-enabled mouse mode alone.
+The owned-terminal tests verified removal and reinstallation. Earlier records
+below describe their historical releases.
+
+## Previous workstation status — 2026-11-23
+
 Evil insert-mode `kj` escape is live and persisted in release
 **20261123T231833.268509Z-8b080c69**, from signed source commit **1a470bb**.
 It uses Doom's installed, already-enabled `evil-escape`, preserving the 0.15-second
