@@ -27,6 +27,40 @@ has not been loaded. Source/deployment edits never refresh a running daemon
 implicitly. New Fish shells (or a manual `fishrc`) load the shortcut functions.
 
 
+## Projects, workspaces, buffers and windows
+
+Use `cdev PROJECT` for each Git project: one tmux window, Emacs left and Codex
+right. The **project** is the directory on disk. Its native Doom **workspace**
+holds the editing context. **Buffers** hold files or a running terminal;
+**windows** display those buffers inside the Emacs frame. Splitting or enlarging
+a window does not create another shell. Workspaces are useful for separate
+contexts within a project; they do not replace its Git repository.
+
+New named-server clients (emacs/cdev/emax) and standalone Doom show a six-row,
+full-width terminal above the editor. Each workspace has one reusable Fish shell, starting at its
+associated project root. File opening and editor splits leave the dedicated
+terminal window in place. Another project's frame keeps its own shell/view.
+
+From Evil normal state (`Esc` first when typing into the shell):
+
+| Keys | Action |
+|---|---|
+| `SPC o t` | Show/hide this workspace's terminal; keep its shell alive |
+| `SPC o z` | Expand the same terminal, then restore the previous editor layout |
+| `SPC w k` / `SPC w j` | Move between the top terminal and editor below |
+| `i` | Type into the focused terminal |
+| `SPC b b` | Switch workspace buffers, including its terminal buffer |
+| `SPC TAB .` | Choose a native Doom workspace |
+| `Cmd+Shift+H/J/K/L` | Move between outer tmux panes |
+
+`SPC o T` retains Doom's independent "open terminal here" command. Merely hiding
+the strip or closing a client leaves its shell and scrollback in the daemon.
+Switching workspaces or closing a client while expanded first saves the compact
+layout. Explicitly exiting the shell preserves its scrollback buffer; kill that
+buffer and reopen to start a new shell. A daemon shutdown/reboot ends shells.
+The strip waits for a usable terminal size when a client attaches. No nested
+tmux server, background monitor or additional dependency is introduced.
+
 ## Inspected baseline
 
 The live 130-line cdev function creates/reuses a Git-root window, Doom left and

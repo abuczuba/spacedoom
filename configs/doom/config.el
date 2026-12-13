@@ -143,6 +143,176 @@
 ;; system clipboard made easy!
 (load! "clipboard")
 
+;; >>> workspace-terminal >>>
+;; A workspace owns its shell buffer; a dedicated top window displays it.
+;; Keep this unit self-contained so it can be refreshed without reloading Org.
+(defvar dotfiles-terminal-height 6
+  "Height, in rows, of the workspace's compact terminal window.")
+(defvar dotfiles-terminal-shell (or (executable-find "fish") shell-file-name)
+  "Shell for new workspace terminals. Existing shells are never replaced.")
+
+(defun dotfiles-terminal--buffer ()
+  "Return this native Doom workspace's terminal, creating it when needed."
+  (unless (bound-and-true-p persp-mode)
+    (user-error "Workspace terminals require Doom's workspaces module"))
+  (let* ((workspace (get-current-persp))
+         (name (persp-parameter 'dotfiles-terminal-buffer workspace))
+         (buffer (and name (get-buffer name))))
+    (unless (buffer-live-p buffer)
+      ;; Require the installed module first; never trigger an automatic build.
+      ;; Load before binding vterm-shell so that it is declared special.
+      (require 'vterm-module)
+      (require 'vterm)
+      (let ((directory (or (persp-parameter '+workspace-project workspace)
+                           (doom-project-root)
+                           (frame-parameter nil 'cdev-project-root)
+                           default-directory)))
+        (when (file-remote-p directory)
+          (user-error "Open a local project before starting its terminal"))
+        (let ((default-directory (file-name-as-directory (file-truename directory)))
+              (vterm-shell dotfiles-terminal-shell))
+          (setq buffer (generate-new-buffer
+                        (format "*terminal:%s*" (safe-persp-name workspace))))
+          (condition-case err
+              (with-current-buffer buffer
+                (vterm-mode)
+                ;; Preserve scrollback after explicit shell exit; killing this
+                ;; buffer and reopening the terminal starts a fresh shell.
+                (setq-local vterm-kill-buffer-on-exit nil)
+                ;; vterm's exit callback can run with another buffer current.
+                ;; Bind its cleanup option for this process's callback only.
+                (let* ((process (get-buffer-process buffer))
+                       (sentinel (process-sentinel process)))
+                  (when sentinel
+                    (set-process-sentinel
+                     process (lambda (process event)
+                               (let ((vterm-kill-buffer-on-exit nil))
+                                 (funcall sentinel process event))))))
+                (add-hook 'kill-buffer-hook
+                          (lambda () (set-persp-parameter 'dotfiles-terminal-hidden t workspace))
+                          nil t))
+            (error (kill-buffer buffer) (signal (car err) (cdr err))))
+          (persp-add-buffer buffer workspace nil nil)
+          ;; A name is readable by persp-mode's normal session serializer.
+          (set-persp-parameter 'dotfiles-terminal-buffer (buffer-name buffer) workspace))))
+    buffer))
+
+(defun dotfiles-terminal--window (buffer)
+  "Find BUFFER's compact top window in the selected frame."
+  (cl-find-if (lambda (window)
+                (and (eq (window-buffer window) buffer)
+                     (eq (window-parameter window 'window-side) 'top)))
+              (window-list)))
+
+(defun dotfiles-terminal--show (buffer)
+  "Display BUFFER at the top without changing the selected editor window."
+  (let ((window (display-buffer-in-side-window
+                 buffer `((side . top) (slot . 0)
+                          (window-height . ,dotfiles-terminal-height)
+                          (preserve-size . (nil . t))))))
+    (unless window (user-error "Enlarge this Emacs frame to show its top terminal"))
+    (set-window-dedicated-p window t)
+    (window-preserve-size window nil t)
+    window))
+
+(defun dotfiles-terminal--compact ()
+  "Restore this frame's layout before leaving an expanded terminal."
+  (when-let* ((saved (frame-parameter nil 'dotfiles-terminal-expanded)))
+    (set-frame-parameter nil 'dotfiles-terminal-expanded nil)
+    (set-window-configuration saved)))
+
+(defun dotfiles/terminal-toggle ()
+  "Show or hide this workspace's terminal without stopping its shell."
+  (interactive)
+  (if (frame-parameter nil 'dotfiles-terminal-expanded)
+      (dotfiles-terminal--compact)
+    (let* ((buffer (dotfiles-terminal--buffer))
+           (window (dotfiles-terminal--window buffer)))
+      (set-persp-parameter 'dotfiles-terminal-hidden (and window t))
+      (if window
+          (delete-window window)
+        (select-window (dotfiles-terminal--show buffer))))))
+
+(defun dotfiles/terminal-expand ()
+  "Expand the same shell buffer, or restore the complete previous layout."
+  (interactive)
+  (if (frame-parameter nil 'dotfiles-terminal-expanded)
+      (dotfiles-terminal--compact)
+    (let* ((buffer (dotfiles-terminal--buffer))
+           (editor (cl-find-if
+                    (lambda (window)
+                      (and (not (window-parameter window 'window-side))
+                           (not (window-dedicated-p window))))
+                    (window-list)))
+           (saved (current-window-configuration)))
+      (unless editor (user-error "No editor window available"))
+      (let ((ignore-window-parameters t))
+        (delete-other-windows editor))
+      (set-window-buffer editor buffer)
+      (select-window editor)
+      (set-frame-parameter nil 'dotfiles-terminal-expanded saved))))
+
+(defun dotfiles-terminal--workspace-ready (&rest _)
+  "Restore a project's terminal while keeping its editor selected."
+  (when (and (bound-and-true-p persp-mode)
+             (or (not (daemonp)) (frame-parameter nil 'client))
+             (not (frame-parameter nil 'dotfiles-terminal-expanded))
+             (not (persp-parameter 'dotfiles-terminal-hidden))
+             (>= (window-total-height (frame-root-window))
+                 (+ dotfiles-terminal-height window-min-height))
+             (or (persp-parameter '+workspace-project)
+                 (persp-parameter 'dotfiles-terminal-enabled)
+                 (persp-parameter 'dotfiles-terminal-buffer)))
+    (let ((buffer (dotfiles-terminal--buffer)))
+      (unless (dotfiles-terminal--window buffer)
+        (save-selected-window (dotfiles-terminal--show buffer))))))
+
+(defun dotfiles-terminal--client-ready ()
+  "Add the terminal after a named-server client's workspace is ready."
+  (when (bound-and-true-p persp-mode)
+    (set-persp-parameter 'dotfiles-terminal-enabled t)
+    (dotfiles-terminal--workspace-ready)))
+
+(defun dotfiles-terminal--standalone-ready ()
+  "Initialize the same layout for normal standalone Doom startup."
+  (unless (daemonp)
+    (set-persp-parameter 'dotfiles-terminal-enabled t)
+    (dotfiles-terminal--workspace-ready)))
+
+(defun dotfiles-terminal--frame-resized (frame)
+  "Handle a client's initial TTY size or later resize without polling."
+  (with-selected-frame frame (dotfiles-terminal--workspace-ready)))
+
+(defun dotfiles-terminal--frame-closing (frame)
+  "Save a compact workspace when closing an expanded terminal client."
+  (when (frame-parameter frame 'dotfiles-terminal-expanded)
+    (if (eq frame (selected-frame))
+        (dotfiles-terminal--compact)
+      (with-selected-frame frame (dotfiles-terminal--compact)))
+    ;; persp-mode's deletion hook can have already captured the expanded view.
+    ;; Save the restored editor layout and last buffer with its native API.
+    (persp-frame-save-state frame t)))
+
+(defun dotfiles-terminal--before-switch (_name frame)
+  "Compact before persp-mode captures the outgoing frame's selected window."
+  (when (framep frame)
+    (if (eq frame (selected-frame))
+        (dotfiles-terminal--compact)
+      (with-selected-frame frame (dotfiles-terminal--compact)))))
+
+(after! persp-mode
+  (add-hook 'persp-before-switch-functions #'dotfiles-terminal--before-switch)
+  (add-hook 'persp-activated-functions #'dotfiles-terminal--workspace-ready t))
+(after! dotfiles-cdev
+  (add-hook 'server-after-make-frame-hook #'dotfiles-terminal--client-ready t))
+(add-hook 'window-setup-hook #'dotfiles-terminal--standalone-ready)
+(add-hook 'delete-frame-functions #'dotfiles-terminal--frame-closing)
+(add-hook 'window-size-change-functions #'dotfiles-terminal--frame-resized)
+(map! :leader
+      :desc "Show/hide workspace terminal" "o t" #'dotfiles/terminal-toggle
+      :desc "Expand/restore workspace terminal" "o z" #'dotfiles/terminal-expand)
+;; <<< workspace-terminal <<<
+
 ;; word wrapping by default
 (global-visual-line-mode t)
 

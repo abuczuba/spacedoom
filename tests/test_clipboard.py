@@ -116,9 +116,12 @@ class ClipboardTests(unittest.TestCase):
           (redisplay t) t)''')
 
         def position(point):
-            # Query actual screen cells: no dependence on margins/header lines.
-            return evaluate('''(let ((xy (posn-x-y (posn-at-point ''' + str(point) + '''))))
-              (list (1+ (car xy)) (1+ (cdr xy))))''')
+            # posn-at-point is window-relative. Include its screen origin,
+            # especially when a terminal strip sits above the editor window.
+            return evaluate('''(let ((xy (posn-x-y (posn-at-point ''' + str(point) + ''')))
+                                     (edges (window-pixel-edges)))
+              (list (1+ (/ (+ (nth 0 edges) (car xy)) (frame-char-width)))
+                    (1+ (/ (+ (nth 1 edges) (cdr xy)) (frame-char-height)))))''')
 
         def mouse(button, xy, release=False):
             x, y = xy

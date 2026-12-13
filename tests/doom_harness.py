@@ -24,7 +24,7 @@ REPO = Path(__file__).resolve().parents[1]
 
 
 class DoomHarness:
-    def __init__(self, dashboard_faces=False, personal_config=False):
+    def __init__(self, dashboard_faces=False, personal_config=False, terminal_size=(32, 100)):
         self.temp = tempfile.TemporaryDirectory(prefix="df-doom-", dir="/private/tmp")
         self.root = Path(self.temp.name).resolve()
         self.home = self.root / "home"
@@ -63,6 +63,11 @@ class DoomHarness:
             # Only PUBLIC repository configuration; ~/org and identity are
             # resolved under the sanitized HOME. Never copy the live config.
             shutil.copytree(REPO / "configs/doom", private, dirs_exist_ok=True)
+        # A loaded package is not proof that normal UI startup has finished.
+        # Observe after all window-setup hooks, including the top terminal.
+        with (private / 'config.el').open('a') as handle:
+            handle.write("\n(add-hook 'window-setup-hook "
+                         "(lambda () (setq dotfiles-test-ui-ready t)) t)\n")
         self.env = os.environ.copy()
         for key in ["TMUX", "TMUX_PANE", "DOOMPROFILE", "DOOMPROFILELOADFILE", "EMACSDIR",
                     "EMACS_SERVER_FILE", "EMACS_SOCKET_NAME", "ALTERNATE_EDITOR", "EMACSNATIVELOADPATH", "EMACSLOADPATH"]:
@@ -78,6 +83,7 @@ class DoomHarness:
         self.log = (self.root / "daemon.log").open("w")
         self.process = None
         self.clients = []
+        self.terminal_size = terminal_size
         self.frame_clients = {}
         self.stop = threading.Event()
 
@@ -113,6 +119,12 @@ class DoomHarness:
     def terminal(self, root, command):
         child, fd = pty.fork()
         if child == 0:
+            if self.terminal_size:
+                import fcntl
+                import struct
+                import termios
+                fcntl.ioctl(0, termios.TIOCSWINSZ,
+                            struct.pack('HHHH', *self.terminal_size, 0, 0))
             os.chdir(root)
             os.execve(command[0], command, self.env)
         self.clients.append((child, fd))
@@ -143,7 +155,8 @@ class DoomHarness:
         until = time.monotonic() + 35
         while time.monotonic() < until:
             if self.socket.exists():
-                result = self.request("(featurep 'dotfiles-clipboard)", check=False)
+                result = self.request("(and (featurep 'dotfiles-clipboard) "
+                                      "(bound-and-true-p dotfiles-test-ui-ready))", check=False)
                 if result.returncode == 0 and result.stdout.strip() == "t":
                     return child, fd
             time.sleep(.1)
