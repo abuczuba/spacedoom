@@ -1,4 +1,50 @@
-# Workstation status — 2026-11-23
+# Workstation status — 2026-12-13
+
+Persistent workspace terminals are deployed from SSH-signed commit **e658237**
+in release **20261213T224943.937961Z-fdcc926f**. Each native Doom workspace owns
+one Fish terminal buffer, displayed in a dedicated six-row top window. `SPC o t`
+shows/hides it without ending its shell; `SPC o z` expands the same buffer and
+restores the editor layout. `SPC o T` retains Doom's existing terminal-here command.
+New named-server clients and standalone Doom initialize the strip automatically;
+existing clients open it with `SPC o t`. The project/workspace/buffer/window model
+and navigation are documented in [Doom workflow](DOOM-SERVER.md).
+
+All **15 focused regressions passed across targeted runs**: ten existing Doom,
+cdev, compiler, clipboard and kj checks, plus five final project-terminal/mouse
+checks. Real PTYs and the installed vterm module verified shell output, fixed
+height under actual resize, multiple editor splits, buffer switching, concurrent
+project contexts, ordinary clients, expansion, workspace switches, client exit/
+reconnection, explicit shell exit and deliberate reopening. Mouse fixtures now
+include the editor window's screen offset below the strip. Fixtures use explicit
+TTY dimensions and wait for complete standalone UI startup. The exact targeted
+live-refresh operation also passed in a disposable daemon. No authentication,
+package installation, user clipboard contents or private Org files were used.
+
+Only `doom/config.el` and `tmux/cheatsheet.txt` differ semantically; all 51 payloads,
+49 managed links, dependencies/references/parsers and the signed clean export
+verify. Only the marked terminal section was evaluated in the live daemon.
+PID 1283, five frames/views, clipboard integration, all 19 protected process
+generations, 13 tmux panes/layouts, two clients, bindings and UUID pins survived.
+No daemon/service restart, full config or tmux reload, agent replacement, Collie
+operation or push occurred. The loaded tmux popup still uses its retained release's
+guide until a separately authorized reload; Doom's key hints show the new keys now.
+
+Physical Ghostty/tmux visual and keyboard acceptance is **pending**. Activation
+journal: `20261213T225224.472573Z-3e3d7dad.json`. No rollback was needed. No new paths
+were migrated; the retained prior release is the configuration backup.
+
+Rollback to **20261124T002731.873867Z-123c8f1e**:
+
+```sh
+python3.12 scripts/deploy.py rollback --expect-current 20261213T224943.937961Z-fdcc926f --approve
+emacsclient -s ~/.local/state/cdev-emacs/server -a /usr/bin/false --eval '(progn (dolist (entry (quote ((persp-before-switch-functions . dotfiles-terminal--before-switch) (persp-activated-functions . dotfiles-terminal--workspace-ready) (server-after-make-frame-hook . dotfiles-terminal--client-ready) (window-setup-hook . dotfiles-terminal--standalone-ready) (delete-frame-functions . dotfiles-terminal--frame-closing) (window-size-change-functions . dotfiles-terminal--frame-resized)))) (remove-hook (car entry) (cdr entry))) (when (eq (lookup-key doom-leader-map (kbd "o t")) (quote dotfiles/terminal-toggle)) (define-key doom-leader-map (kbd "o t") (quote +vterm/toggle))) (when (eq (lookup-key doom-leader-map (kbd "o z")) (quote dotfiles/terminal-expand)) (define-key doom-leader-map (kbd "o z") nil)) t)'
+```
+
+This removes only the added hooks/bindings; existing terminal buffers and shells
+remain alive and their display windows can be closed normally. Earlier records
+below describe their historical releases.
+
+## Previous workstation status — 2026-11-23
 
 Terminal mouse support and mouse-selection copying are active in release
 **20261124T002731.873867Z-123c8f1e**, from SSH-signed commit **9a1c633**.
