@@ -1,4 +1,4 @@
-# Workstation status — 2026-12-13
+# Workstation status — 2026-12-14
 
 Persistent workspace terminals are deployed from SSH-signed commit **e658237**
 in release **20261213T224943.937961Z-fdcc926f**. Each native Doom workspace owns
@@ -29,8 +29,9 @@ No daemon/service restart, full config or tmux reload, agent replacement, Collie
 operation or push occurred. The loaded tmux popup still uses its retained release's
 guide until a separately authorized reload; Doom's key hints show the new keys now.
 
-Physical Ghostty/tmux visual and keyboard acceptance is **pending**. Activation
-journal: `20261213T225224.472573Z-3e3d7dad.json`. No rollback was needed. No new paths
+Physical acceptance is **PASS**: the user confirmed on 2026-12-14 that the terminal
+layout looks and feels great. This milestone is complete. Activation journal:
+`20261213T225224.472573Z-3e3d7dad.json`. No rollback was needed. No new paths
 were migrated; the retained prior release is the configuration backup.
 
 Rollback to **20261124T002731.873867Z-123c8f1e**:
